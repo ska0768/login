@@ -1,0 +1,71 @@
+  var locref = window.location.href;
+  if (locref.includes("login")){
+    (function fillAndSubmitLoginForm() {
+    // Helper function to safely set values in React/Next.js inputs
+    function setInputValue(input, value) {
+        if (!input) return false;
+        
+        // React custom value setter workaround
+        const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+        ).set;
+        
+        if (nativeInputValueSetter) {
+        nativeInputValueSetter.call(input, value);
+        } else {
+        input.value = value;
+        }
+
+        // Trigger standard events so form state updates
+        ['input', 'change', 'keyup', 'blur'].forEach((eventType) => {
+        input.dispatchEvent(new Event(eventType, { bubbles: true }));
+        });
+        return true;
+    }
+
+    // 1. Locate and fill phone input (tries all text/tel inputs)
+    const inputs = Array.from(document.querySelectorAll('input'));
+    const phoneInput = inputs.find(i => 
+        i.type === 'tel' || 
+        i.type === 'text' || 
+        i.name?.toLowerCase().includes('mobile') || 
+        i.placeholder?.toLowerCase().includes('mobile')
+    ) || inputs[0];
+
+    // 2. Locate and fill password input
+    const passInput = inputs.find(i => i.type === 'password');
+
+    if (phoneInput) {
+        setInputValue(phoneInput, userMob);
+        console.log('Mobile field filled.');
+    } else {
+        console.warn('Mobile field not found.');
+    }
+
+    if (passInput) {
+        setInputValue(passInput, pass);
+        console.log('Password field filled.');
+    } else {
+        console.warn('Password field not found.');
+    }
+
+    // 3. Click the login/submit button after 1 second
+    setTimeout(() => {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const loginBtn = buttons.find(b => 
+        b.type === 'submit' || 
+        b.textContent.toLowerCase().includes('login') || 
+        b.textContent.toLowerCase().includes('sign in') ||
+        b.textContent.toLowerCase().includes('submit')
+        ) || buttons[0];
+
+        if (loginBtn) {
+        loginBtn.click();
+        console.log('Login button clicked.');
+        } else {
+        console.warn('Login button not found.');
+        }
+    }, 1000);
+    })();
+  }
