@@ -1,4 +1,5 @@
   var locref = window.location.href;
+setTimeout(() => {
   if (locref.includes("login")){
     (function fillAndSubmitLoginForm() {
     // Helper function to safely set values in React/Next.js inputs
@@ -23,8 +24,6 @@
         });
         return true;
     }
-
-    // 1. Locate and fill phone input (tries all text/tel inputs)
     const inputs = Array.from(document.querySelectorAll('input'));
     const phoneInput = inputs.find(i => 
         i.type === 'tel' || 
@@ -32,8 +31,6 @@
         i.name?.toLowerCase().includes('mobile') || 
         i.placeholder?.toLowerCase().includes('mobile')
     ) || inputs[0];
-
-    // 2. Locate and fill password input
     const passInput = inputs.find(i => i.type === 'password');
 
     if (phoneInput) {
@@ -49,8 +46,6 @@
     } else {
         console.warn('Password field not found.');
     }
-
-    // 3. Click the login/submit button after 1 second
     setTimeout(() => {
         const buttons = Array.from(document.querySelectorAll('button'));
         const loginBtn = buttons.find(b => 
@@ -66,6 +61,7 @@
         } else {
         console.warn('Login button not found.');
         }
-    }, 1000);
+    }, 2500);
     })();
   }
+}, 2500);
