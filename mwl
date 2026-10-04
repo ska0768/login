@@ -480,3 +480,4 @@ setInterval(()=>{
 SSAS();
 waitForSeats();
 detectPassengerPage();
+checkSearchUnavailable();
