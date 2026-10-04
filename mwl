@@ -105,13 +105,15 @@ updateButton();
 const RD=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 const NL=t=>t.replace(/\s+/g," ").trim();
 const kick=()=>lastActivity=Date.now();
-function checkSearchUnavailable(){
-  if(!location.href.toLowerCase().includes("search")) return;
-
-  if(document.body?.innerText.includes("******")){
+setInterval(()=>{
+  if(
+    location.href.toLowerCase().includes("/search") &&
+    document.body?.innerText.includes("******")
+  ){
     location.href="https://lakshadweep.irctc.co.in/login";
   }
-}
+},800);
+
 function SN(s){ return Number(s.label.match(/\d+/)?.[0]||0); }
 
 function isLowerSeat(label){
@@ -154,7 +156,7 @@ function onSeatUnavailable(){
  if(handlingError)return;
  handlingError=true;
 
- console.log("âš ï¸ Seat unavailable â€” restarting");
+ console.log("Seat unavailable restarting");
 
  seatClicks=0;
  seatIndex=0;
@@ -169,7 +171,6 @@ function onSeatUnavailable(){
 
 /* OBSERVER */
 const observer=new MutationObserver(muts=>{
-checkSearchUnavailable();
   if(!ST || onPay()) return;
  for(const m of muts){
   for(const n of m.addedNodes){
@@ -480,4 +481,3 @@ setInterval(()=>{
 SSAS();
 waitForSeats();
 detectPassengerPage();
-checkSearchUnavailable();
