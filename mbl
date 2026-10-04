@@ -1,0 +1,482 @@
+/* STATE */
+let ST=true,tried=new Set(),lastClickedSeat=null,lastActivity=Date.now();
+let seatClicks=0,availableSeats=[],seatIndex=0;
+let alertAudio=null;
+
+const TOAST_TEXT="unavailable";
+let handlingError=false;
+
+/* DASHBOARD */
+const DB=document.createElement("div");
+DB.style.cssText=`
+ position:fixed;
+ top:70px;
+ left:20px;
+ z-index:9999;
+ padding:14px 18px;
+ background:#0ea5a4;
+ color:#fff;
+ border-radius:8px;
+ font-size:16px;
+ box-shadow:0 2px 10px rgba(0,0,0,.25);
+ font-family:sans-serif;
+`;
+DB.textContent="Idle";
+document.body.appendChild(DB);
+
+let countdownInterval=null;
+let reloadTimer=null;
+let reloadCountdown=0;
+let reloadType=null;
+
+function scheduleReload(ms,type){
+ clearInterval(countdownInterval);
+ clearTimeout(reloadTimer);
+
+ reloadType=type;
+ reloadCountdown=Math.floor(ms/1000);
+
+ updateDashboard();
+
+ countdownInterval=setInterval(()=>{
+  if(!ST){
+   DB.textContent="Paused";
+   return;
+  }
+
+  reloadCountdown--;
+
+  if(reloadCountdown<=0){
+   DB.textContent=`${type} â†’ Refreshing...`;
+   clearInterval(countdownInterval);
+   return;
+  }
+
+  updateDashboard();
+
+ },1000);
+
+ reloadTimer=setTimeout(()=>{
+  if(!ST)return;
+
+  tried.clear();
+  location.reload();
+
+ },ms);
+}
+
+function updateDashboard(){
+ DB.textContent=`${reloadType} reload in: ${reloadCountdown}s`;
+}
+
+function stopCountdown(){
+ clearInterval(countdownInterval);
+ clearTimeout(reloadTimer);
+ reloadTimer=null;
+ DB.textContent="Idle";
+}
+
+/* FLOAT BUTTON */
+const FB=document.createElement("button");
+FB.textContent="Pause";
+FB.style.cssText="position:fixed;top:20px;left:20px;z-index:9999;padding:18px 25px;background:#e42f40;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:18px;box-shadow:0 2px 6px rgba(0,0,0,.3)";
+document.body.appendChild(FB);
+
+function updateButton(){
+ FB.textContent=ST?"Pause":"Start";
+ FB.style.background=ST?"#e42f40":"#1bd158";
+}
+
+FB.onclick=()=>{
+ ST=!ST;
+ updateButton();
+
+ if(ST){
+  waitForSeats();
+  detectPassengerPage();
+ }else{
+  stopCountdown();
+ }
+};
+
+updateButton();
+
+/* UTILS */
+const RD=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const NL=t=>t.replace(/\s+/g," ").trim();
+const kick=()=>lastActivity=Date.now();
+function checkSearchUnavailable(){
+  if(!location.href.toLowerCase().includes("search")) return;
+
+  if(document.body?.innerText.includes("******")){
+    location.href="https://lakshadweep.irctc.co.in/login";
+  }
+}
+function SN(s){ return Number(s.label.match(/\d+/)?.[0]||0); }
+
+function isLowerSeat(label){
+ const t=NL(label).toUpperCase();
+ return /\bLL\b|\bRL\b|\bL\b/.test(t);
+}
+
+function RD_FAST(minFast,maxFast,minNormal,maxNormal){
+ return SEAT_COUNT>=3
+  ? Math.floor(Math.random()*(maxFast-minFast+1))+minFast
+  : Math.floor(Math.random()*(maxNormal-minNormal+1))+minNormal;
+}
+
+/* AUDIO */
+function playSound(){
+ if(alertAudio) return;
+ alertAudio=new Audio("https://github.com/unknownlakuser/publicjs/raw/main/Happy%20Bell.wav");
+ alertAudio.loop=true;
+ const start=()=>alertAudio.play().catch(()=>{});
+ start();
+ document.addEventListener("click",start,{once:true});
+}
+
+function onPay(){
+ const el=document.querySelector('img[src*="ic_baseline-whatsapp"]');
+
+ if(el){
+  playSound();
+  ST=false;
+  updateButton();
+  stopCountdown(); // optional but clean
+  return true;
+ }
+
+ return false;
+}
+
+/* ERROR HANDLING */
+function onSeatUnavailable(){
+ if(handlingError)return;
+ handlingError=true;
+
+ console.log("âš ï¸ Seat unavailable â€” restarting");
+
+ seatClicks=0;
+ seatIndex=0;
+ availableSeats=[];
+ stopCountdown();
+
+ setTimeout(()=>{
+  handlingError=false;
+  scanSeats();
+ },300);
+}
+
+/* OBSERVER */
+const observer=new MutationObserver(muts=>{
+checkSearchUnavailable();
+  if(!ST || onPay()) return;
+ for(const m of muts){
+  for(const n of m.addedNodes){
+   if(n.nodeType!==1)continue;
+
+   const text=(n.innerText||"").toLowerCase();
+
+   if(text.includes(TOAST_TEXT)){
+    onSeatUnavailable();
+    return;
+   }
+
+   if(
+    text.includes("seat selection incomplete") ||
+    text.includes("cannot add") ||
+    text.includes("general") ||
+    text.includes("please select seats for all passengers")
+   ){
+    if(!reloadTimer){
+     scheduleReload(RD(3500,6500),"INCOMPLETE");
+    }
+    return;
+   }
+  }
+ }
+});
+
+(observer.observe(document.getElementById("_rht_toaster")||document.body,{childList:true,subtree:true}));
+
+/* SHIP SELECT */
+function SSAS(){
+ const shipQuery=SHIP.toLowerCase().trim(),
+       seatQuery=SEAT.toLowerCase().trim();
+
+ let attempts=0;
+
+ const trySelect=()=>{
+  try{
+   const cards = [...document.querySelectorAll("div.border.bg-white")]
+  .filter(card =>
+    card.textContent.toLowerCase().includes(shipQuery)
+  );
+
+   for(const card of cards){
+    const shipEl=card.querySelector(".text-sm.text-gray-600 .font-semibold");
+    if(!shipEl)continue;
+
+    if(!shipEl.textContent.toLowerCase().includes(shipQuery))continue;
+
+    const seatCards=card.querySelectorAll("a.rounded-xl.border");
+
+    for(const seatCard of seatCards){
+     const seatEl=seatCard.querySelector(".font-semibold");
+
+     if(seatEl && seatEl.textContent.toLowerCase().includes(seatQuery)){
+      seatCard.click();
+      return;
+     }
+    }
+   }
+
+   if(++attempts<300)setTimeout(trySelect,250);
+
+  }catch{
+   if(++attempts<300)setTimeout(trySelect,250);
+  }
+ };
+
+ setTimeout(trySelect,250);
+}
+
+/* PASSENGERS */
+function detectPassengerPage(){
+  if(!ST || onPay()) return;
+ if(document.querySelector('button[role="checkbox"]')){
+  selectPassengers();
+  return;
+ }
+ setTimeout(detectPassengerPage,250);
+}
+
+function getVisiblePassengers(){
+ return [...document.querySelectorAll('button[role="checkbox"]')]
+  .filter(btn=>btn.offsetParent!==null);
+}
+
+function waitForPassengers(callback){
+ const existing=getVisiblePassengers();
+
+ if(existing.length){
+  callback(existing);
+  return;
+ }
+
+ const observer=new MutationObserver(()=>{
+  const passengers=getVisiblePassengers();
+  if(passengers.length){
+   observer.disconnect();
+   callback(passengers);
+  }
+ });
+
+ observer.observe(document.body,{childList:true,subtree:true});
+}
+
+function selectPassengers(){
+ waitForPassengers(passengers=>{
+  let i=0;
+  if(!ST || onPay()) return;
+  function selectNext(){
+   if(i>=PASSENGER_REQ.length){
+    waitConfirm();
+    return;
+   }
+
+   const idx=PASSENGER_REQ[i]-1,
+         btn=passengers[idx];
+
+   if(btn && btn.getAttribute("aria-checked")!=="true"){
+    btn.click();
+   }
+
+   i++;
+   setTimeout(selectNext,RD(200,350));
+  }
+
+  function waitConfirm(){
+   const chk=setInterval(()=>{
+    const selected=[
+      ...document.querySelectorAll('button[role="checkbox"][aria-checked="true"]')
+    ].filter(el=>el.offsetParent!==null);
+
+    if(selected.length>=PASSENGER_REQ.length){
+     clearInterval(chk);
+     document.querySelector('button[type="submit"]:not([disabled])')?.click();
+    }
+   },150);
+  }
+
+  selectNext();
+ });
+}
+
+/* SEATS */
+function seatElements(){
+ return [...document.querySelectorAll("svg g")].map(g=>{
+  const r=g.querySelector("rect");
+  if(!r)return null;
+
+  const id=`${r.x.baseVal.value}-${r.y.baseVal.value}`;
+
+  return{
+   g,id,
+   label:NL(g.querySelector("text")?.textContent||""),
+   fill:(r.getAttribute("fill")||"").toLowerCase(),
+   pwd:!!g.querySelector('image[href*="disability"]')
+  };
+ }).filter(Boolean);
+}
+
+function waitForSeats(){
+ if(!ST || onPay()) return;
+
+ if(document.querySelector("svg g rect"))
+  requestAnimationFrame(scanSeats);
+ else
+  setTimeout(waitForSeats,120);
+}
+
+function scanSeats(){
+ if(!ST || onPay()) return;
+
+ kick();
+
+ let seats=seatElements().filter(s=>{
+  if(s.fill!=="#fff")return false;
+  if(IS_DISABILITY_SEAT && !s.pwd)return false;
+  if(!IS_DISABILITY_SEAT && s.pwd)return false;
+  if(seatskip.some(x=>s.label.includes(x)))return false;
+  return true;
+ });
+
+ seats=seats.filter(s=>!tried.has(s.id));
+
+ if(!seats.length){
+  smartReload();
+  return;
+ }
+
+ let lower=seats.filter(s=>isLowerSeat(s.label));
+
+ let pool=(PREFER_LOWER_SEATS && lower.length>=SEAT_COUNT)
+  ? lower
+  : seats;
+
+ const A=[],B=[];
+
+ for(const s of pool){
+  const n=SN(s);
+  if(START_SEAT==null || n>=START_SEAT) A.push(s);
+  else B.push(s);
+ }
+
+ A.sort((a,b)=>SN(a)-SN(b));
+ B.sort((a,b)=>SN(b)-SN(a));
+
+ availableSeats=[...A,...B];
+ seatIndex=0;
+ seatClicks=0;
+
+ assignNextSeat();
+}
+
+function assignNextSeat(){
+ if(!ST || onPay()) return;
+
+ if(seatClicks>=SEAT_COUNT){
+  setTimeout(()=>{
+   document.querySelector("div > div.flex.flex-col > div > div > button:not([disabled])")?.click();
+  },500);
+  return;
+ }
+
+ const seat=availableSeats[seatIndex];
+ if(!seat)return;
+
+ seatIndex++;
+
+ setTimeout(()=>clickSeat(seat),RD_FAST(60,120,180,280));
+}
+
+function clickSeat(seat){
+ if(!ST)return;
+
+ kick();
+
+ tried.add(seat.id);
+ lastClickedSeat=seat;
+ seatClicks++;
+
+ const rect=seat.g.querySelector("rect");
+
+ ["mousedown","mouseup","click"].forEach(e=>
+  rect.dispatchEvent(new MouseEvent(e,{bubbles:true}))
+ );
+
+ setTimeout(assignSeat,RD_FAST(70,130,180,280));
+}
+
+function getSeatPopup(){
+ return window.innerWidth<768
+  ? document.querySelector('div[role="dialog"]')
+  : document.querySelector('div.hidden.md\\:block');
+}
+
+function assignSeat(){
+ const popup=getSeatPopup();
+
+ if(!popup){
+  setTimeout(assignSeat,RD_FAST(30,60,100,150));
+  return;
+ }
+
+ const nextPassenger=popup.querySelector(
+  'input[type="checkbox"]:not(:disabled):not(:checked)'
+ );
+
+ if(!nextPassenger){
+  setTimeout(assignNextSeat,120);
+  return;
+ }
+
+ setTimeout(()=>{
+  nextPassenger.click();
+
+  if(seatClicks>=SEAT_COUNT){
+   setTimeout(()=>{
+    document.querySelector("div > div.flex.flex-col > div > div > button:not([disabled])")?.click();
+   },500);
+  }else{
+   setTimeout(assignNextSeat,RD_FAST(50,100,180,260));
+  }
+
+ },RD_FAST(80,140,220,320));
+}
+
+/* RELOADS */
+function smartReload(){
+ if(!ST || reloadTimer) return;
+ const delay=RD(5500,9500);
+ scheduleReload(delay,"SMART");
+}
+
+/* WATCHDOG */
+setInterval(()=>{
+ if(!ST || onPay()) return;
+
+ const idleTime=Date.now()-lastActivity;
+
+ if(idleTime>6500){
+  if(!reloadTimer){
+   scheduleReload(2000,"WATCHDOG");
+  }
+ }
+},2000);
+
+/* START */
+SSAS();
+waitForSeats();
+detectPassengerPage();
